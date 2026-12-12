@@ -95,6 +95,25 @@ export const menuItems = pgTable.withRLS("menu_items", {
 	pgPolicy("menu_reader reads menu items", { for: "select", to: ["menu_reader"], using: sql`true` }),
 check("menu_items_calories_check", sql`(calories >= (0)::numeric)`),check("menu_items_calories_from_fat_check", sql`(calories_from_fat >= (0)::numeric)`),check("menu_items_cholesterol_mg_check", sql`(cholesterol_mg >= (0)::numeric)`),check("menu_items_dietary_fiber_g_check", sql`(dietary_fiber_g >= (0)::numeric)`),check("menu_items_protein_g_check", sql`(protein_g >= (0)::numeric)`),check("menu_items_saturated_fat_g_check", sql`(saturated_fat_g >= (0)::numeric)`),check("menu_items_serving_pair", sql`((serving_size IS NULL) = (serving_unit IS NULL))`),check("menu_items_serving_unit_check", sql`(serving_unit = ANY (ARRAY['g'::text, 'oz'::text, 'fl_oz'::text, 'ml'::text]))`),check("menu_items_servings_per_item_check", sql`(servings_per_item > (0)::numeric)`),check("menu_items_sodium_mg_check", sql`(sodium_mg >= (0)::numeric)`),check("menu_items_sugars_g_check", sql`(sugars_g >= (0)::numeric)`),check("menu_items_total_carbs_g_check", sql`(total_carbs_g >= (0)::numeric)`),check("menu_items_total_fat_g_check", sql`(total_fat_g >= (0)::numeric)`),check("menu_items_trans_fat_g_check", sql`(trans_fat_g >= (0)::numeric)`),]);
 
+export const menuItemModifiers = pgTable.withRLS("menu_item_modifiers", {
+	id: bigint({ mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+	menuItemId: bigint("menu_item_id", { mode: 'number' }).notNull().references(() => menuItems.id, { onDelete: "cascade" } ),
+	label: text().notNull(),
+	kind: text().notNull(),
+	calories: numeric({ precision: 8, scale: 2 }).notNull(),
+	proteinG: numeric("protein_g", { precision: 8, scale: 2 }).default('0').notNull(),
+	totalCarbsG: numeric("total_carbs_g", { precision: 8, scale: 2 }).default('0').notNull(),
+	totalFatG: numeric("total_fat_g", { precision: 8, scale: 2 }).default('0').notNull(),
+	dietaryFiberG: numeric("dietary_fiber_g", { precision: 8, scale: 2 }).default('0').notNull(),
+	sortOrder: integer("sort_order").default(0).notNull(),
+	createdAt: timestamp("created_at", { withTimezone: true }).default(sql`now()`).notNull(),
+}, (table) => [
+	index("menu_item_modifiers_menu_item_id_idx").using("btree", table.menuItemId.asc().nullsLast()),
+	unique("menu_item_modifiers_unique_label").on(table.menuItemId, table.label),
+	pgPolicy("authenticated can read menu item modifiers", { for: "select", to: ["authenticated"], using: sql`true` }),
+	pgPolicy("menu_reader reads menu item modifiers", { for: "select", to: ["menu_reader"], using: sql`true` }),
+check("menu_item_modifiers_kind_check", sql`(kind = ANY (ARRAY['remove'::text, 'add'::text]))`),check("menu_item_modifiers_calories_check", sql`(calories >= (0)::numeric)`),check("menu_item_modifiers_protein_g_check", sql`(protein_g >= (0)::numeric)`),check("menu_item_modifiers_total_carbs_g_check", sql`(total_carbs_g >= (0)::numeric)`),check("menu_item_modifiers_total_fat_g_check", sql`(total_fat_g >= (0)::numeric)`),check("menu_item_modifiers_dietary_fiber_g_check", sql`(dietary_fiber_g >= (0)::numeric)`),]);
+
 export const restaurants = pgTable.withRLS("restaurants", {
 	id: bigint({ mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
 	slug: text().notNull(),

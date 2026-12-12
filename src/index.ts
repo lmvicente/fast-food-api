@@ -4,7 +4,7 @@ import { Hono } from 'hono'
 import { cors } from 'hono/cors'
 import { drizzle } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
-import { restaurants, menuItems, groceryFoods, genericFoods, genericPortions } from '../drizzle/schema.js'
+import { restaurants, menuItems, menuItemModifiers, groceryFoods, genericFoods, genericPortions } from '../drizzle/schema.js'
 import { eq, and, asc, desc, inArray, sql } from 'drizzle-orm'
 
 const app = new Hono()
@@ -74,6 +74,36 @@ function scale(value: unknown, factor: number, digits = 1) {
   return Math.round(Number(value) * factor * p) / p
 }
 
+type MenuItemRow = typeof menuItems.$inferSelect
+
+// Each menu item gets its modifiers ("No oil"…), [] when it has none.
+// Numbers stay decimal strings, like the menu item's own.
+async function withModifiers(items: MenuItemRow[]) {
+  if (items.length === 0) return []
+  const rows = await getDb()
+    .select({
+      id: menuItemModifiers.id,
+      menuItemId: menuItemModifiers.menuItemId,
+      label: menuItemModifiers.label,
+      kind: menuItemModifiers.kind,
+      calories: menuItemModifiers.calories,
+      proteinG: menuItemModifiers.proteinG,
+      totalCarbsG: menuItemModifiers.totalCarbsG,
+      totalFatG: menuItemModifiers.totalFatG,
+      dietaryFiberG: menuItemModifiers.dietaryFiberG,
+    })
+    .from(menuItemModifiers)
+    .where(inArray(menuItemModifiers.menuItemId, items.map((item) => item.id)))
+    .orderBy(asc(menuItemModifiers.sortOrder), asc(menuItemModifiers.label))
+  const byItem = new Map<number, Omit<(typeof rows)[number], 'menuItemId'>[]>()
+  for (const { menuItemId, ...modifier } of rows) {
+    const list = byItem.get(menuItemId) ?? []
+    list.push(modifier)
+    byItem.set(menuItemId, list)
+  }
+  return items.map((item) => ({ ...item, modifiers: byItem.get(item.id) ?? [] }))
+}
+
 // ---------- app ----------
 
 app.use('*', cors())
@@ -105,7 +135,7 @@ app.get('/menu-items/:restaurantId', async (c) => {
         : eq(menuItems.restaurantId, restaurantId),
     )
     .orderBy(asc(menuItems.category), asc(menuItems.name), asc(menuItems.id))
-  return c.json(items)
+  return c.json(await withModifiers(items))
 })
 
 // items in one category (kept for the existing app; prefer ?category= above)
@@ -119,7 +149,7 @@ app.get('/menu-items/:restaurantId/:category', async (c) => {
     .where(and(eq(menuItems.restaurantId, restaurantId), eq(sql`lower(${menuItems.category})`, category.toLowerCase())))
     .orderBy(asc(menuItems.name), asc(menuItems.id))
   if (items.length === 0) return c.json({ error: 'Menu items not found' }, 404)
-  return c.json(items)
+  return c.json(await withModifiers(items))
 })
 
 // one item (returns a one-element array, same shape as before)
@@ -132,7 +162,7 @@ app.get('/menu-items/:restaurantId/:category/:itemId', async (c) => {
     .from(menuItems)
     .where(and(eq(menuItems.restaurantId, restaurantId), eq(menuItems.id, itemId)))
   if (items.length === 0) return c.json({ error: 'Menu item not found' }, 404)
-  return c.json(items)
+  return c.json(await withModifiers(items))
 })
 
 // ----- grocery (packaged, branded foods) -----

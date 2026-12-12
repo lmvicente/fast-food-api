@@ -11,11 +11,18 @@ export const relations = defineRelations(schema, (r) => ({
 	genericFoods: {
 		genericPortions: r.many.genericPortions(),
 	},
+	menuItemModifiers: {
+		menuItem: r.one.menuItems({
+			from: r.menuItemModifiers.menuItemId,
+			to: r.menuItems.id
+		}),
+	},
 	menuItems: {
 		restaurant: r.one.restaurants({
 			from: r.menuItems.restaurantId,
 			to: r.restaurants.id
 		}),
+		menuItemModifiers: r.many.menuItemModifiers(),
 	},
 	restaurants: {
 		menuItems: r.many.menuItems(),
